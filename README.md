@@ -35,9 +35,9 @@ Funciona **100 % en local y sin conexión a internet** (tanto Plotly.js como KaT
 
 ### 1. Ajuste de Curvas y Residuos
 * **Grilla editable con pegado directo desde Excel / Google Sheets** (detección automática de `;`, `\t`, `,` y soporte de coma decimal en español).
-* **Regresión lineal ponderada:** mínimos cuadrados ponderados (**WLS**) si solo hay error en $Y$, y **algoritmo iterativo de York (2004)** cuando hay errores en ambos ejes ($\delta x$ y $\delta y$).
+* **Regresión lineal ponderada:** mínimos cuadrados ponderados (**WLS**) si solo hay error en $Y$, y **algoritmo iterativo de York (2004)** cuando hay errores en ambos ejes ($\delta x$ y $\delta y$). La interfaz avisa si $\delta x$ o una columna incompleta no se usan, y York informa un error si no converge.
 * **Modelos físicos no lineales:** Lineal, Cuadrático, Decaimiento exponencial ($RC$), Oscilador amortiguado, Gaussiana (picos espectrales), Ley de potencias y **expresiones personalizadas** evaluadas con `SymPy`, validadas antes contra una lista de operaciones permitidas.
-* Gráficos interactivos con **barras de error**, **banda de confianza al 95 %**, **residuos normalizados**, $\chi^2_\nu$, $R^2$, $p$-valor y exportación en **PNG / SVG** y **tablas/parámetros en LaTeX (`booktabs`)**.
+* Gráficos interactivos con **barras de error**, **banda de confianza al 95 %**, **residuos normalizados**, $R^2$, $\chi^2_\nu$ y $p$-valor (con $\delta y$; sin ella, el desvío de los residuos) y exportación en **PNG / SVG** y **tablas/parámetros en LaTeX (`booktabs`)**.
 
 ### 2. Propagación de Incertidumbres
 * **Analítica simbólica (GUM):** calcula derivadas parciales con `SymPy`, aportes porcentuales a la varianza y genera la fórmula simbólica en LaTeX lista para copiar a Overleaf.
@@ -49,7 +49,7 @@ Funciona **100 % en local y sin conexión a internet** (tanto Plotly.js como KaT
 * **Combinación:** suma en cuadratura, grados efectivos de libertad (**Welch–Satterthwaite**), factor de cobertura $t$ de Student y **redondeo científico automático** de cifras significativas.
 
 ### 4. Conversor Dimensional de Unidades
-* Conversión de columnas completas con sus incertidumbres mediante `Pint`.
+* Conversión de columnas completas con sus incertidumbres mediante `Pint`; las unidades se validan antes de interpretarlas.
 * Manejo correcto de escalas con desplazamiento (por ejemplo `°C → K`, donde la temperatura suma `273.15` pero la incertidumbre se conserva como delta).
 
 ---
@@ -81,6 +81,16 @@ python run.py --no-browser       # Iniciar solo el servidor sin abrir el navegad
 ```
 
 También podés explorar la documentación interactiva OpenAPI en `http://127.0.0.1:8000/docs`.
+
+---
+
+## Novedades de la versión 0.1.1
+
+* **Resultados más honestos:** sin $\delta y$ ya no se informan $\chi^2$ ni $p$-valor.
+* **Entradas validadas:** fórmulas, unidades y valores fuera de dominio devuelven un error explicado.
+* **Límites del servidor:** tiempo de cálculo, frecuencia, tamaño de pedido y hosts admitidos.
+
+El detalle, incluidos los cambios de comportamiento, está en [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
