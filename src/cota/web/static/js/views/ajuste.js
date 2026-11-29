@@ -164,9 +164,13 @@ export async function initAjusteView() {
     const dxRaw = validIdx.map((i) => raw[i][3]);
     const hasDy = dyRaw.every((v) => typeof v === "number" && Number.isFinite(v));
     const hasDx = dxRaw.every((v) => typeof v === "number" && Number.isFinite(v));
+    const algunDy = dyRaw.some((v) => Number.isFinite(v));
+    const algunDx = dxRaw.some((v) => Number.isFinite(v));
     return {
       x,
       y,
+      dyIncompleto: algunDy && !hasDy,
+      dxIncompleto: algunDx && !hasDx,
       dy: hasDy ? dyRaw : null,
       dx: hasDx ? dxRaw : null,
     };
@@ -193,8 +197,14 @@ export async function initAjusteView() {
   async function runFit() {
     setLoading(btnAjustar, true);
     try {
-      const { x, y, dy, dx } = extractColumns();
+      const { x, y, dy, dx, dyIncompleto, dxIncompleto } = extractColumns();
       const model = modelSel.value;
+      if (dyIncompleto || dxIncompleto) {
+        toast("Hay incertidumbres incompletas: esa columna no se usa en el ajuste.", "info");
+      }
+      if (dx && !(model === "linear" && dy)) {
+        toast("δx no se usa: solo interviene en el modelo lineal con δy (York).", "info");
+      }
       const confidence_level = Number(confEl.value);
 
       let fit;
@@ -257,6 +267,8 @@ export async function initAjusteView() {
           : "Levenberg–Marquardt";
     metodoEl.innerHTML = `<span class="badge info">${escapeHtml(methodLabel)}</span>`;
 
+    const conErrores = fit.reduced_chi_squared !== null;
+    document.getElementById("aj-res-formula").textContent = `(yᵢ − f(xᵢ)) / ${conErrores ? "σᵢ" : "s"}`;
     const chiStatus =
       fit.reduced_chi_squared >= 0.5 && fit.reduced_chi_squared <= 2.0
         ? "ok"
@@ -277,10 +289,15 @@ export async function initAjusteView() {
     resultadosEl.innerHTML = `
       <div class="params">${paramsHtml}</div>
       <div class="stats" style="margin-top:12px">
-        <div class="stat"><div class="stat-k">χ² reducido (ν = ${fit.dof})</div><div class="stat-v"><span class="badge ${chiStatus}">${fit.reduced_chi_squared.toFixed(3)}</span></div></div>
         <div class="stat"><div class="stat-k">R²</div><div class="stat-v">${fit.r_squared.toFixed(5)}</div></div>
+        ${
+          conErrores
+            ? `<div class="stat"><div class="stat-k">χ² reducido (ν = ${fit.dof})</div><div class="stat-v"><span class="badge ${chiStatus}">${fit.reduced_chi_squared.toFixed(3)}</span></div></div>
         <div class="stat"><div class="stat-k">χ² total</div><div class="stat-v">${fit.chi_squared.toFixed(3)}</div></div>
-        <div class="stat"><div class="stat-k">p-valor</div><div class="stat-v">${fit.p_value.toFixed(4)}</div></div>
+        <div class="stat"><div class="stat-k">p-valor</div><div class="stat-v">${fit.p_value.toFixed(4)}</div></div>`
+            : `<div class="stat"><div class="stat-k">Desvío de los residuos (ν = ${fit.dof})</div><div class="stat-v">${fit.residual_std.toPrecision(4)}</div></div>
+        <div class="stat"><div class="stat-k">χ² y p-valor</div><div class="stat-v">requieren δy</div></div>`
+        }
       </div>
     `;
   }
@@ -332,7 +349,7 @@ export async function initAjusteView() {
   document.getElementById("aj-latex-params").addEventListener("click", () => {
     if (!lastState) return toast("Primero ejecutá un ajuste.", "info");
     const lines = lastState.formattedParams.map((p) => `${p.name} &= ${p.formatted_latex} \\\\`);
-    const tex = `\\begin{align}\n  ${lines.join("\n  ")}\n\\end{align}\n% \\chi^2_\\nu = ${lastState.fit.reduced_chi_squared.toFixed(3)}, R^2 = ${lastState.fit.r_squared.toFixed(5)}`;
+    const tex = `\\begin{align}\n  ${lines.join("\n  ")}\n\\end{align}\n% ${lastState.fit.reduced_chi_squared === null ? `s = ${lastState.fit.residual_std.toPrecision(4)}` : `\\chi^2_\\nu = ${lastState.fit.reduced_chi_squared.toFixed(3)}`}, R^2 = ${lastState.fit.r_squared.toFixed(5)}`;
     showCodeModal("Parámetros ajustados en LaTeX", tex);
   });
 

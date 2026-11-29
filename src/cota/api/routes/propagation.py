@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
+from cota.api.limits import run_limited
 from cota.api.schemas import (
     AnalyticalPropagationRequest,
     AnalyticalPropagationResponse,
@@ -34,7 +35,7 @@ def api_propagate_analytical(payload: AnalyticalPropagationRequest) -> Analytica
         if payload.covariances
         else None
     )
-    res = propagate_analytical(payload.expression, vars_map, covariances=cov_map)
+    res = run_limited(propagate_analytical, payload.expression, vars_map, covariances=cov_map)
     return AnalyticalPropagationResponse(
         value=res.value,
         uncertainty=res.uncertainty,
@@ -56,7 +57,8 @@ def api_propagate_monte_carlo(payload: MonteCarloPropagationRequest) -> MonteCar
         )
         for name, spec in payload.variables.items()
     }
-    res = propagate_monte_carlo(
+    res = run_limited(
+        propagate_monte_carlo,
         expression=payload.expression,
         variables=vars_map,
         n_samples=payload.n_samples,

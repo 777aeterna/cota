@@ -60,6 +60,8 @@ def calculate_type_a(values: Sequence[float] | np.ndarray) -> TypeAResult:
     std_dev = float(np.std(arr, ddof=1))
     std_uncertainty = std_dev / math.sqrt(n)
     median = float(np.median(arr))
+    if not all(math.isfinite(v) for v in (mean, std_dev, median)):
+        raise ValueError("Los valores son demasiado grandes para calcular estadísticos finitos.")
 
     shapiro_p: float | None = None
     if n >= 3 and (float(np.max(arr)) - float(np.min(arr))) > 0.0:
@@ -135,6 +137,9 @@ def format_measurement(
         latex = rf"{value} \pm 0"
         return text, latex
 
+    if uncertainty < 1e-300:
+        raise ValueError("La incertidumbre es demasiado pequeña para representarla.")
+
     exponent = math.floor(math.log10(abs(uncertainty)))
     if sig_figs is None:
         first_digit = int(math.floor(abs(uncertainty) / (10.0**exponent) + 1e-12))
@@ -185,11 +190,13 @@ def combine_uncertainties(
             raise ValueError(f"La incertidumbre de la componente {idx} debe ser finita y >= 0.")
         if dof_i <= 0 or math.isnan(dof_i):
             raise ValueError(f"Los grados de libertad de la componente {idx} deben ser > 0.")
-        u_sq_sum += u_i**2
+        u_sq_sum += u_i * u_i
         if math.isfinite(dof_i) and u_i > 0:
-            ws_denom += (u_i**4) / dof_i
+            ws_denom += (u_i * u_i * u_i * u_i) / dof_i
 
     u_c = math.sqrt(u_sq_sum)
+    if not math.isfinite(u_c * u_c * u_c * u_c) or not math.isfinite(ws_denom):
+        raise ValueError("Las incertidumbres son demasiado grandes para combinarlas.")
     if u_c == 0.0 or ws_denom == 0.0:
         eff_dof = float("inf")
         k = float(stats.norm.ppf((1.0 + confidence_level) / 2.0))

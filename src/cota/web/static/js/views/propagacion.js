@@ -1,7 +1,7 @@
 // Vista 2: Propagación de incertidumbres (Analítica SymPy + Monte Carlo JCGM 101).
 
 import { api } from "../api.js";
-import { extractVariables, parseCell } from "../lib/expr.js";
+import { extractVariables, parseRequired } from "../lib/expr.js";
 import { renderMonteCarloHist } from "../plots.js";
 import { copyText, escapeHtml, formatPmHtml, renderKatex, setLoading, toast } from "../ui.js";
 
@@ -75,8 +75,8 @@ export async function initPropagacionView() {
               return `
                 <tr data-var="${escapeHtml(name)}">
                   <td class="mono" style="color:var(--accent-2);font-weight:650">${escapeHtml(name)}</td>
-                  <td><input class="input mono" data-k="value" value="${s.value}" /></td>
-                  <td><input class="input mono" data-k="uncertainty" value="${s.uncertainty}" /></td>
+                  <td><input class="input mono" data-k="value" value="${escapeHtml(s.value)}" /></td>
+                  <td><input class="input mono" data-k="uncertainty" value="${escapeHtml(s.uncertainty)}" /></td>
                   <td>
                     <select class="select" data-k="distribution">
                       <option value="normal" ${s.distribution === "normal" ? "selected" : ""}>Normal</option>
@@ -96,7 +96,7 @@ export async function initPropagacionView() {
       tr.querySelectorAll("[data-k]").forEach((inp) => {
         inp.addEventListener("input", () => {
           const key = inp.dataset.k;
-          varState[name][key] = key === "distribution" ? inp.value : parseCell(inp.value) ?? 0;
+          varState[name][key] = inp.value;
         });
       });
     });
@@ -113,8 +113,8 @@ export async function initPropagacionView() {
       for (const name of names) {
         const s = varState[name];
         variables[name] = {
-          value: Number(s.value),
-          uncertainty: Number(s.uncertainty),
+          value: parseRequired(s.value, `valor de ${name}`),
+          uncertainty: parseRequired(s.uncertainty, `incertidumbre de ${name}`),
           distribution: s.distribution || "normal",
         };
       }

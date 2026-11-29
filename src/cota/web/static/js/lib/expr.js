@@ -50,3 +50,21 @@ export function parseCell(texto) {
   const n = Number(t);
   return Number.isFinite(n) ? n : null;
 }
+
+/** Convierte un texto obligatorio en número; un valor inválido es un error, no un 0. */
+export function parseRequired(texto, campo) {
+  const n = parseCell(texto);
+  if (n === null) {
+    throw new Error(`Valor no válido en '${campo}': '${String(texto ?? "").trim()}'.`);
+  }
+  return n;
+}
+
+/** Lista de números separados por espacios, saltos de línea o punto y coma. */
+export function parseList(texto, campo) {
+  return String(texto)
+    .split(/[\s;]+/)
+    .filter((t) => t !== "")
+    // La coma final se tolera como separador: "1, 2, 3".
+    .map((t) => parseRequired(t.replace(/,$/, ""), campo));
+}

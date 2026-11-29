@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
+from cota.api.limits import run_limited
 from cota.api.schemas import (
     FitModelInfo,
     FitModelsCatalogResponse,
@@ -50,6 +51,7 @@ def _serialize_fit(res: FitResult) -> FitResponse:
         curve_y=res.curve_y,
         band_low=res.band_low,
         band_high=res.band_high,
+        residual_std=res.residual_std,
     )
 
 
@@ -82,7 +84,10 @@ def api_fit_linear(payload: LinearFitRequest) -> FitResponse:
 
 @router.post("/nonlinear", response_model=FitResponse)
 def api_fit_nonlinear(payload: NonlinearFitRequest) -> FitResponse:
-    res = fit_nonlinear(
+    # Las expresiones del usuario pueden demorar sin límite en SymPy: se calculan aparte.
+    ejecutar = run_limited if payload.model == "custom" else (lambda funcion, **kw: funcion(**kw))
+    res = ejecutar(
+        fit_nonlinear,
         x=payload.x,
         y=payload.y,
         model=payload.model,

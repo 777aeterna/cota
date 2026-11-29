@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import socket
 import sys
 import threading
@@ -67,6 +68,11 @@ def main(argv: list[str] | None = None) -> None:
             daemon=True,
         )
         t.start()
+
+    if args.host not in ("127.0.0.1", "localhost", "::1") and "COTA_ALLOWED_HOSTS" not in os.environ:
+        # Al exponer el servidor en la red, los clientes llegan con otros nombres de host.
+        os.environ["COTA_ALLOWED_HOSTS"] = "*"
+        print("  Aviso: Cota queda accesible desde la red y no pide autenticación.")
 
     import uvicorn
 

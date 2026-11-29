@@ -36,7 +36,7 @@ Funciona **100 % en local y sin conexión a internet** (tanto Plotly.js como KaT
 ### 1. Ajuste de Curvas y Residuos
 * **Grilla editable con pegado directo desde Excel / Google Sheets** (detección automática de `;`, `\t`, `,` y soporte de coma decimal en español).
 * **Regresión lineal ponderada:** mínimos cuadrados ponderados (**WLS**) si solo hay error en $Y$, y **algoritmo iterativo de York (2004)** cuando hay errores en ambos ejes ($\delta x$ y $\delta y$).
-* **Modelos físicos no lineales:** Lineal, Cuadrático, Decaimiento exponencial ($RC$), Oscilador amortiguado, Gaussiana (picos espectrales), Ley de potencias y **expresiones personalizadas** evaluadas de forma segura con `SymPy` (sin `eval()`).
+* **Modelos físicos no lineales:** Lineal, Cuadrático, Decaimiento exponencial ($RC$), Oscilador amortiguado, Gaussiana (picos espectrales), Ley de potencias y **expresiones personalizadas** evaluadas con `SymPy`, validadas antes contra una lista de operaciones permitidas.
 * Gráficos interactivos con **barras de error**, **banda de confianza al 95 %**, **residuos normalizados**, $\chi^2_\nu$, $R^2$, $p$-valor y exportación en **PNG / SVG** y **tablas/parámetros en LaTeX (`booktabs`)**.
 
 ### 2. Propagación de Incertidumbres
@@ -81,6 +81,21 @@ python run.py --no-browser       # Iniciar solo el servidor sin abrir el navegad
 ```
 
 También podés explorar la documentación interactiva OpenAPI en `http://127.0.0.1:8000/docs`.
+
+---
+
+## Límites del servidor
+
+Cota está pensada para uso local y **no tiene autenticación**. Estos límites se configuran con variables de entorno:
+
+| Variable | Valor inicial | Efecto |
+| :- | :- | :- |
+| `COTA_TIMEOUT_S` | `20` | Tiempo máximo de una propagación o de un ajuste personalizado; el proceso de cálculo se termina. |
+| `COTA_WORKERS` | `2` | Cálculos de ese tipo en simultáneo. |
+| `COTA_RATE_LIMIT` | `300` | Pedidos a la API por minuto y por dirección IP (`0` lo desactiva). |
+| `COTA_ALLOWED_HOSTS` | `localhost,127.0.0.1,[::1]` | Nombres de host admitidos (`*` admite cualquiera). |
+
+Los pedidos de más de 10 MB se rechazan. Detrás de un proxy inverso, el límite de frecuencia conviene aplicarlo en el proxy y hay que declarar el dominio en `COTA_ALLOWED_HOSTS`. No hay un límite propio de memoria: en un servidor, fíjelo en el contenedor o el servicio.
 
 ---
 

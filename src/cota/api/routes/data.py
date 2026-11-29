@@ -20,6 +20,20 @@ from cota.core.units import format_unit_latex
 router = APIRouter(prefix="/api/data", tags=["Datos y Exportación"])
 
 
+_LATEX = {
+    "\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#", "_": r"\_",
+    "{": r"\{", "}": r"\}", "~": r"\textasciitilde{}", "^": r"\textasciicircum{}",
+}
+
+
+def _escape_latex(texto: str) -> str:
+    return "".join(_LATEX.get(c, c) for c in texto)
+
+
+def _clean_label(texto: str) -> str:
+    return "".join(c for c in texto if c.isalnum() or c in ":-_.")
+
+
 def _detect_delimiter(sample_line: str) -> str:
     for delim in ("\t", ";", ","):
         if delim in sample_line:
@@ -45,7 +59,10 @@ def api_parse_csv(payload: ParseCsvRequest) -> ParseCsvResponse:
 
     delimiter = _detect_delimiter(lines[0])
     reader = csv.reader(io.StringIO("\n".join(lines)), delimiter=delimiter)
-    raw_rows = [[cell.strip() for cell in row] for row in reader if any(c.strip() for c in row)]
+    try:
+        raw_rows = [[cell.strip() for cell in row] for row in reader if any(c.strip() for c in row)]
+    except csv.Error as exc:
+        raise ValueError(f"CSV inválido: {exc}") from exc
     if not raw_rows:
         raise ValueError("No se encontraron filas válidas en los datos.")
 
@@ -106,9 +123,9 @@ def api_export_latex(payload: ExportLatexRequest) -> ExportLatexResponse:
     for col in payload.columns:
         if col.unit and col.unit.strip():
             unit_tex = format_unit_latex(col.unit)
-            header_cells.append(rf"{col.name} ($\mathrm{{{unit_tex}}}$)")
+            header_cells.append(rf"{_escape_latex(col.name)} ($\mathrm{{{unit_tex}}}$)")
         else:
-            header_cells.append(col.name)
+            header_cells.append(_escape_latex(col.name))
 
     body_lines: list[str] = []
     for row_idx in range(n_rows):
@@ -126,8 +143,8 @@ def api_export_latex(payload: ExportLatexRequest) -> ExportLatexResponse:
         [
             r"\begin{table}[htbp]",
             r"  \centering",
-            rf"  \caption{{{payload.caption}}}",
-            rf"  \label{{{payload.label}}}",
+            rf"  \caption{{{_escape_latex(payload.caption)}}}",
+            rf"  \label{{{_clean_label(payload.label)}}}",
             rf"  \begin{{tabular}}{{{col_spec}}}",
             r"    \toprule",
             "    " + " & ".join(header_cells) + r" \\",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 
 import numpy as np
@@ -13,9 +14,43 @@ _UREG = pint.UnitRegistry()
 _Q = _UREG.Quantity
 
 
+MAX_LARGO_UNIDAD = 100
+MAX_EXPONENTE_UNIDAD = 100
+
+_SUPERINDICES = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻·", "0123456789-.")
+_NUMERO = r"\d+(?:\.\d+)?"
+_EXPONENTE = re.compile(
+    rf"\*\*\s*(?:[-+]?\s*({_NUMERO})|\(\s*[-+]?\s*({_NUMERO})(?:\s*/\s*({_NUMERO}))?\s*\))"
+)
+
+
+def _verificar_unidad(unit: str) -> None:
+    """Pint evalúa los números de la unidad: solo se admiten exponentes simples y acotados."""
+    if len(unit) > MAX_LARGO_UNIDAD:
+        raise ValueError(f"Unidad inválida: supera los {MAX_LARGO_UNIDAD} caracteres.")
+    texto = re.sub(
+        "[⁰¹²³⁴⁵⁶⁷⁸⁹⁻][⁰¹²³⁴⁵⁶⁷⁸⁹⁻·]*", lambda m: "**" + m.group().translate(_SUPERINDICES), unit
+    ).replace("^", "**")
+
+    def quitar(m: re.Match[str]) -> str:
+        if any(float(n) > MAX_EXPONENTE_UNIDAD for n in m.groups() if n):
+            raise ValueError(f"Unidad inválida: exponente mayor que {MAX_EXPONENTE_UNIDAD}.")
+        if m.string[m.end() :].lstrip().startswith("**"):
+            raise ValueError(f"Unidad inválida: '{unit}' (exponentes encadenados).")
+        return " "
+
+    resto = _EXPONENTE.sub(quitar, texto)
+    # No puede quedar otro exponente (no simple), ni números salvo el 1 de "1/s".
+    if "**" in resto:
+        raise ValueError(f"Unidad inválida: '{unit}' (exponente no admitido).")
+    if any(n != "1" for n in re.findall(rf"(?<![\w.])(?:{_NUMERO})", resto)):
+        raise ValueError(f"Unidad inválida: '{unit}' (no se admiten factores numéricos).")
+
+
 def _parse_unit(unit: str) -> pint.Unit:
     if not isinstance(unit, str) or not unit.strip():
         raise ValueError("La unidad no puede estar vacía.")
+    _verificar_unidad(unit.strip())
     try:
         return _UREG.Unit(unit.strip())
     except Exception as exc:

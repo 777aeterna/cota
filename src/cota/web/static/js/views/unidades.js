@@ -1,7 +1,7 @@
 // Vista 4: Conversión dimensional de columnas e incertidumbres con Pint.
 
 import { api } from "../api.js";
-import { parseCell } from "../lib/expr.js";
+import { parseList } from "../lib/expr.js";
 import { copyText, escapeHtml, setLoading, toast } from "../ui.js";
 
 const PRESETS = [
@@ -59,14 +59,8 @@ export async function initUnidadesView() {
   async function runConvert() {
     setLoading(btnConv, true);
     try {
-      const values = valsEl.value
-        .split(/[\s;]+/)
-        .map(parseCell)
-        .filter((v) => v !== null);
-      const uncsRaw = uncsEl.value
-        .split(/[\s;]+/)
-        .map(parseCell)
-        .filter((v) => v !== null);
+      const values = parseList(valsEl.value, "valores");
+      const uncsRaw = parseList(uncsEl.value, "incertidumbres");
       const uncertainties = uncsRaw.length > 0 ? uncsRaw : null;
 
       const resp = await api.unitsConvert({

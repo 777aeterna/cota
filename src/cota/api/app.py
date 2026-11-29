@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from cota import __version__
+from cota.api.limits import ProteccionMiddleware, ServidorOcupado
 from cota.api.routes import data, fitting, metrology, propagation, units
 from cota.api.schemas import HealthResponse
 from cota.web import STATIC_DIR
@@ -21,6 +22,7 @@ def create_app() -> FastAPI:
         version=__version__,
     )
 
+    app.add_middleware(ProteccionMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[
@@ -37,6 +39,16 @@ def create_app() -> FastAPI:
     @app.exception_handler(ValueError)
     async def value_error_handler(_request: Request, exc: ValueError) -> JSONResponse:
         return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+    @app.exception_handler(ServidorOcupado)
+    async def ocupado_handler(_request: Request, exc: ServidorOcupado) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+    @app.exception_handler(ArithmeticError)
+    async def arithmetic_error_handler(_request: Request, _exc: ArithmeticError) -> JSONResponse:
+        return JSONResponse(
+            status_code=400, content={"detail": "Los valores exceden el rango numérico admitido."}
+        )
 
     @app.get("/api/health", response_model=HealthResponse, tags=["Sistema"])
     def health() -> HealthResponse:

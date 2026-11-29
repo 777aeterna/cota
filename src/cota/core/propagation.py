@@ -64,6 +64,24 @@ def _validate_variables(variables: dict[str, VariableSpec]) -> None:
             raise ValueError(f"La incertidumbre de '{name}' no puede ser negativa.")
 
 
+def _expresion_definida(expr: sympy.Expr) -> None:
+    if expr.has(sympy.zoo, sympy.nan, sympy.oo, -sympy.oo):
+        raise ValueError("La expresión no está definida (división por cero o resultado infinito).")
+    if expr.has(sympy.I):
+        raise ValueError("La expresión produce números complejos; revise raíces y logaritmos.")
+
+
+def _evaluar_real(expr: sympy.Expr, valores: dict, mensaje: str) -> float:
+    """Evalúa en los valores centrales y exige un número real finito."""
+    try:
+        numero = float(expr.subs(valores).evalf())
+    except (TypeError, ValueError, ArithmeticError) as exc:
+        raise ValueError(mensaje) from exc
+    if not math.isfinite(numero):
+        raise ValueError(mensaje)
+    return numero
+
+
 def propagate_analytical(
     expression: str,
     variables: dict[str, VariableSpec],
@@ -75,9 +93,10 @@ def propagate_analytical(
     expr, syms = parse_safe_expression(expression, var_names)
 
     subs_map = {syms[name]: float(variables[name].value) for name in var_names}
-    central_val = float(expr.subs(subs_map).evalf())
-    if not math.isfinite(central_val):
-        raise ValueError("La evaluación de la expresión en los valores centrales no es finita.")
+    _expresion_definida(expr)
+    central_val = _evaluar_real(
+        expr, subs_map, "La evaluación de la expresión en los valores centrales no es finita."
+    )
 
     partials: dict[str, float] = {}
     raw_terms: dict[str, float] = {}
@@ -85,9 +104,9 @@ def propagate_analytical(
 
     for name in var_names:
         deriv_expr = sympy.diff(expr, syms[name])
-        deriv_val = float(deriv_expr.subs(subs_map).evalf())
-        if not math.isfinite(deriv_val):
-            raise ValueError(f"La derivada parcial respecto a '{name}' no es finita en el punto evaluado.")
+        deriv_val = _evaluar_real(
+            deriv_expr, subs_map, f"La derivada parcial respecto a '{name}' no es finita en el punto evaluado."
+        )
         partials[name] = deriv_val
         u_i = float(variables[name].uncertainty)
         raw_terms[name] = (deriv_val * u_i) ** 2
@@ -150,6 +169,7 @@ def propagate_monte_carlo(
 
     var_names = list(variables.keys())
     expr, syms = parse_safe_expression(expression, var_names)
+    _expresion_definida(expr)
     sym_list = [syms[name] for name in var_names]
     func = sympy.lambdify(sym_list, expr, modules="numpy")
 
@@ -173,8 +193,15 @@ def propagate_monte_carlo(
         else:
             raise ValueError(f"Distribución '{spec.distribution}' no soportada para Monte Carlo.")
 
-    with np.errstate(all="ignore"):
-        y_samples = np.asarray(func(*sampled_args), dtype=np.float64)
+    try:
+        with np.errstate(all="ignore"):
+            crudo = np.asarray(func(*sampled_args))
+        if np.iscomplexobj(crudo):
+            # Una muestra compleja no es válida: no se descarta en silencio su parte imaginaria.
+            crudo = np.where(np.abs(crudo.imag) > 0, np.nan, crudo.real)
+        y_samples = np.asarray(crudo, dtype=np.float64)
+    except (TypeError, NameError, ArithmeticError) as exc:
+        raise ValueError("No se pudo evaluar la expresión numéricamente.") from exc
 
     if y_samples.ndim == 0:
         y_samples = np.full(n_samples, float(y_samples), dtype=np.float64)

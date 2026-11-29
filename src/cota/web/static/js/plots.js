@@ -121,7 +121,7 @@ export function renderResidualsPlot(el, { x, normalizedResiduals, xlabel }) {
       margin: { t: 10, r: 22, b: 42, l: 58 },
       showlegend: false,
       xaxis: { title: { text: xlabel || "x", standoff: 8 } },
-      yaxis: { title: { text: "r / σ", standoff: 8 } },
+      yaxis: { title: { text: "r / σ (o r / s)", standoff: 8 } },
       shapes: [
         { type: "line", x0: xMin, x1: xMax, y0: 0, y1: 0, line: { color: p.cyan, width: 1.5, dash: "dash" } },
         { type: "line", x0: xMin, x1: xMax, y0: 2, y1: 2, line: { color: p.grid, width: 1, dash: "dot" } },

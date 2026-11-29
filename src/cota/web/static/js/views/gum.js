@@ -1,7 +1,7 @@
 // Vista 3: Presupuesto de incertidumbre GUM (Tipo A, Tipo B y Welch-Satterthwaite).
 
 import { api } from "../api.js";
-import { parseCell } from "../lib/expr.js";
+import { parseList, parseRequired } from "../lib/expr.js";
 import { escapeHtml, formatPmHtml, setLoading, toast } from "../ui.js";
 
 export async function initGumView() {
@@ -22,10 +22,7 @@ export async function initGumView() {
   ];
 
   function parseSample() {
-    return muestraEl.value
-      .split(/[\s;]+/)
-      .map(parseCell)
-      .filter((v) => v !== null);
+    return parseList(muestraEl.value, "muestra");
   }
 
   function renderTypeBList() {
@@ -38,7 +35,7 @@ export async function initGumView() {
           <button class="btn btn-sm btn-ghost" data-del="${idx}" title="Quitar">×</button>
         </div>
         <div class="row">
-          <input class="input mono" data-k="half_width" value="${s.half_width}" placeholder="semiamplitud a" />
+          <input class="input mono" data-k="half_width" value="${escapeHtml(s.half_width)}" placeholder="semiamplitud a" />
           <select class="select" data-k="distribution">
             <option value="rectangular" ${s.distribution === "rectangular" ? "selected" : ""}>Rectangular (a/√3)</option>
             <option value="triangular" ${s.distribution === "triangular" ? "selected" : ""}>Triangular (a/√6)</option>
@@ -54,7 +51,7 @@ export async function initGumView() {
       el.querySelectorAll("[data-k]").forEach((inp) => {
         inp.addEventListener("input", () => {
           const k = inp.dataset.k;
-          sourcesB[idx][k] = k === "half_width" ? parseCell(inp.value) ?? 0 : inp.value;
+          sourcesB[idx][k] = inp.value;
         });
       });
       el.querySelector("[data-del]").addEventListener("click", () => {
@@ -99,14 +96,18 @@ export async function initGumView() {
         budget.push({ label: "Tipo A (repeticiones)", u: lastTypeA.std_uncertainty, dof: lastTypeA.dof });
       }
       for (const s of sourcesB) {
-        if (s.half_width > 0) {
-          const resB = await api.typeB({ half_width: Number(s.half_width), distribution: s.distribution });
+        const half_width = parseRequired(s.half_width, `semiamplitud de ${s.name || "Tipo B"}`);
+        if (half_width < 0) throw new Error("La semiamplitud no puede ser negativa.");
+        if (half_width > 0) {
+          const resB = await api.typeB({ half_width, distribution: s.distribution });
           budget.push({ label: s.name || "Tipo B", u: resB.std_uncertainty, dof: null });
         }
       }
       if (budget.length === 0) throw new Error("Ingresá al menos una muestra Tipo A o una fuente Tipo B.");
 
-      const centralVal = parseCell(valorEl.value) ?? lastTypeA?.mean;
+      const centralVal = valorEl.value.trim()
+        ? parseRequired(valorEl.value, "valor central")
+        : lastTypeA?.mean;
       if (centralVal === null || centralVal === undefined) {
         throw new Error("Indicá un valor central o una muestra Tipo A.");
       }

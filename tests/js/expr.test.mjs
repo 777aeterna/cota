@@ -20,3 +20,13 @@ test("cleanRows descarta filas incompletas o no finitas", () => {
 test("cleanRows exige un mínimo de puntos válidos", () => {
   assert.throws(() => cleanRows([[1, 2], [3, 4]]), /al menos 3/);
 });
+
+test("parseList acepta comas decimales y avisa de valores inválidos", async () => {
+  const { parseList, parseRequired } = await import("../../src/cota/web/static/js/lib/expr.js");
+  assert.deepStrictEqual(parseList("1,5  2,3;4\n5", "valores"), [1.5, 2.3, 4, 5]);
+  assert.deepStrictEqual(parseList("  ", "valores"), []);
+  assert.throws(() => parseList("1 2x 3", "valores"), /2x/);
+  assert.strictEqual(parseRequired("0,5", "u"), 0.5);
+  assert.throws(() => parseRequired("abc", "u"), /u/);
+  assert.throws(() => parseRequired("", "u"), /u/);
+});

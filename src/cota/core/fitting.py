@@ -33,10 +33,10 @@ class FitResult:
     model_name: str
     parameters: dict[str, FitParameter]
     covariance_matrix: list[list[float]]
-    chi_squared: float
-    reduced_chi_squared: float
+    chi_squared: float | None
+    reduced_chi_squared: float | None
     dof: int
-    p_value: float
+    p_value: float | None
     r_squared: float
     residuals: list[float]
     normalized_residuals: list[float]
@@ -44,6 +44,7 @@ class FitResult:
     curve_y: list[float]
     band_low: list[float]
     band_high: list[float]
+    residual_std: float | None = None  # solo cuando no hay incertidumbres en y
 
 
 def _model_linear(x: np.ndarray, m: float, b: float) -> np.ndarray:
@@ -215,10 +216,12 @@ def fit_linear_weighted(
             if denom == 0.0:
                 raise ValueError("El algoritmo de York no convergió (denominador nulo).")
             m_new = float(np.sum(eff_weights * beta_i * v_i)) / denom
-            if abs(m_new - m) < 1e-12:
+            if abs(m_new - m) <= 1e-12 * max(1.0, abs(m_new)):
                 m = m_new
                 break
             m = m_new
+        else:
+            raise ValueError("El algoritmo de York no convergió en 200 iteraciones; revise las incertidumbres.")
 
         eff_weights = (wx * wy) / (wx + (m**2) * wy)
         w_sum = float(np.sum(eff_weights))
@@ -236,6 +239,9 @@ def fit_linear_weighted(
         var_b = (1.0 / w_sum) + (x_adj_bar**2) * var_m
         cov_mb = -x_adj_bar * var_m
         model_name = "linear_york"
+
+    if not all(math.isfinite(v) for v in (m, b, var_m, var_b, cov_mb)):
+        raise ValueError("El ajuste produjo valores no finitos; revise la escala de los datos e incertidumbres.")
 
     y_pred = m * x_arr + b
     residuals = y_arr - y_pred
@@ -292,6 +298,13 @@ def fit_nonlinear(
                 "Para el modelo 'custom' debe proporcionar 'custom_expression' y 'param_names'."
             )
         p_names = list(param_names)
+        reservados = {"x", "pi", "e", "E"}
+        if len(set(p_names)) != len(p_names) or any(
+            not n.isidentifier() or n in reservados for n in p_names
+        ):
+            raise ValueError(
+                "Los nombres de parámetros deben ser identificadores distintos entre sí y de 'x', 'pi' y 'e'."
+            )
         expr, syms = parse_safe_expression(custom_expression, ["x", *p_names])
         sym_args = [syms["x"], *[syms[p] for p in p_names]]
         raw_func = sympy.lambdify(sym_args, expr, modules="numpy")
@@ -351,6 +364,10 @@ def fit_nonlinear(
     y_pred = np.asarray(model_func(x_arr, *popt), dtype=np.float64)
     residuals = y_arr - y_pred
 
+    residual_std: float | None = None
+    chi2: float | None
+    red_chi2: float | None
+    p_val: float | None
     if dy_arr is not None:
         norm_residuals = residuals / dy_arr
         chi2 = float(np.sum(norm_residuals**2))
@@ -359,9 +376,9 @@ def fit_nonlinear(
     else:
         rms = math.sqrt(float(np.sum(residuals**2)) / dof)
         norm_residuals = residuals / rms if rms > 0 else np.zeros_like(residuals)
-        chi2 = float(np.sum(residuals**2))
-        red_chi2 = chi2 / dof
-        p_val = 1.0
+        # Sin incertidumbres no hay prueba de chi cuadrado: solo la dispersión de los residuos.
+        residual_std = rms
+        chi2 = red_chi2 = p_val = None
 
     r2 = _compute_r_squared(y_arr, y_pred)
     param_uncertainties = np.sqrt(np.maximum(np.diag(pcov), 0.0))
@@ -394,4 +411,5 @@ def fit_nonlinear(
         curve_y=[float(v) for v in y_grid],
         band_low=[float(v) for v in band_low],
         band_high=[float(v) for v in band_high],
+        residual_std=residual_std,
     )
